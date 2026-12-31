@@ -180,7 +180,10 @@ tested AS (
 // Unlike contextCoverageCTE it carries neither the fact-anchor union nor the
 // tested set — it is pure "in declared scope", independent of what has already
 // been touched. Used by the agent's list_assets so a query returns the task's
-// relevant assets, not the whole shared store.
+// relevant assets, not the whole shared store. Its ip/cidr branch reuses
+// contextIPMatch so networks are matched in one pass: with tens of thousands
+// of /32 rows a join condition of "net contains address OR net contains name"
+// makes PostgreSQL evaluate try_inet() on every asset for every scope row.
 //
 // When the task (or a direct source) is associated with one or more approved
 // companies, scope membership is additionally bounded to those companies:
@@ -231,8 +234,7 @@ scope_matches AS (
   WHERE ts.kind='exact_host' AND ` + assetMatchesScopePortTS + `
   UNION
   SELECT a.id, a.company_id
-  FROM scope_rows ts JOIN assets a ON (ts.net >>= try_inet(a.ip) OR ts.net >>= try_inet(a.domain))
-  WHERE ts.kind IN ('ip','cidr') AND ` + ipScopeAssetBelongsToContext + ` AND ` + assetMatchesScopePortTS + `
+  ` + contextIPMatch + `
   UNION
   SELECT a.id, a.company_id
   ` + contextICPMatch + `
